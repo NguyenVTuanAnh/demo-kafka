@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:mysql://mysql:3306/demo-kafka?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: demo
+    password: 123456
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+  kafka:
+    bootstrap-servers: kafka:29092
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        # Reduce per-record overhead for the high-volume flood test.
+        spring.json.add.type.headers: false
+
+        # Producer batching tuning (speed-focused).
+        batch.size: 16384
+        linger.ms: 5
+        buffer.memory: 33554432
+        compression.type: lz4
+
+        # Performance test settings (trade reliability for speed).
+        acks: 1
+        retries: 0
+
+server:
+  port: 8080
+
+app:
+  kafka:
+    order-topic: order-events
+

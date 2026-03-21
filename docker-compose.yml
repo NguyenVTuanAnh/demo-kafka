@@ -1,0 +1,86 @@
+version: "3.8"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: 123456
+      MYSQL_DATABASE: demo-kafka
+      MYSQL_USER: demo
+      MYSQL_PASSWORD: 123456
+    volumes:
+      - mysql-data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile.yml
+    ports:
+      - "8001:8080"
+    depends_on:
+      - mysql
+      - kafka
+
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile.yml
+    ports:
+      - "8002:8080"
+    depends_on:
+      - mysql
+      - kafka
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile.yml
+    ports:
+      - "8003:8080"
+    depends_on:
+      - mysql
+      - kafka
+
+  payment-service:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile.yml
+    ports:
+      - "8004:8080"
+    depends_on:
+      - mysql
+      - kafka
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    ports:
+      - "8888:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+volumes:
+  mysql-data:
+
