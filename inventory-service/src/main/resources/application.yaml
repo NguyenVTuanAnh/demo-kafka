@@ -12,7 +12,7 @@ spring:
       hibernate:
         format_sql: true
   kafka:
-    bootstrap-servers: kafka:29092
+    bootstrap-servers: kafka1:29092,kafka2:29092,kafka3:29092
 
     consumer:
       group-id: inventory-service
