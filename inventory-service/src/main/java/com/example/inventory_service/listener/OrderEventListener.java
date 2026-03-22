@@ -12,12 +12,17 @@ import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 @Service
 @RequiredArgsConstructor
 public class OrderEventListener {
 
 	private static final Logger log = LoggerFactory.getLogger(OrderEventListener.class);
 	private final InventoryReservationRepository inventoryReservationRepository;
+
+	private final AtomicLong consumerDelayMs;
+	private final AtomicLong processedCount;
 
 	@Value("${spring.application.name}")
 	private String serviceName;
@@ -31,6 +36,15 @@ public class OrderEventListener {
 			return;
 		}
 
+		long delay = consumerDelayMs.get();
+		if (delay > 0) {
+			try {
+				Thread.sleep(delay);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}
+
 		InventoryReservationEntity reservation = InventoryReservationEntity.builder()
 			.orderId(event.getOrderId())
 			.skuCode(event.getSkuCode())
@@ -40,12 +54,14 @@ public class OrderEventListener {
 			.build();
 		inventoryReservationRepository.save(reservation);
 
-		log.info("Service {} đã nhận order: {} trên Partition: {} tại Thread: {}",
+		processedCount.incrementAndGet();
+
+		log.info("Service {} đã nhận order: {} trên Partition: {} tại Thread: {} [delay={}ms]",
 			serviceName,
 			event.getOrderId(),
 			record.partition(),
-			Thread.currentThread().getName()
+			Thread.currentThread().getName(),
+			delay
 		);
 	}
 }
-

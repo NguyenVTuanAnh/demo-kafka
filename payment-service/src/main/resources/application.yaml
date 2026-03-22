@@ -12,7 +12,7 @@ spring:
       hibernate:
         format_sql: true
   kafka:
-    bootstrap-servers: kafka:29092
+    bootstrap-servers: kafka1:29092,kafka2:29092,kafka3:29092
 
     consumer:
       group-id: payment-service
@@ -25,6 +25,14 @@ spring:
         spring.json.use.type.headers: false
         spring.json.value.default.type: com.example.payment_service.model.OrderEvent
 
+    # TC8 Exactly-once: idempotent producer prevents duplicates on broker crash
+    producer:
+      acks: all
+      retries: 2147483647
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+
     listener:
       concurrency: 3
       missing-topics-fatal: false
@@ -35,3 +43,4 @@ server:
 app:
   kafka:
     order-topic: order-events
+

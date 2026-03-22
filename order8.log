@@ -1,0 +1,10 @@
+﻿	transaction.timeout.ms = 60000
+	transaction.two.phase.commit.enable = false
+	transactional.id = null
+	value.serializer = class org.springframework.kafka.support.serializer.JsonSerializer
+
+2026-03-22T04:41:55.653Z  INFO 1 --- [order-service] [nio-8080-exec-1] o.a.k.c.t.i.KafkaMetricsCollector        : initializing Kafka metrics collector
+2026-03-22T04:41:55.714Z  INFO 1 --- [order-service] [nio-8080-exec-1] o.a.kafka.common.utils.AppInfoParser     : Kafka version: 4.1.2
+2026-03-22T04:41:55.715Z  INFO 1 --- [order-service] [nio-8080-exec-1] o.a.kafka.common.utils.AppInfoParser     : Kafka commitId: c82fd9b934b4c1e6
+2026-03-22T04:41:55.715Z  INFO 1 --- [order-service] [nio-8080-exec-1] o.a.kafka.common.utils.AppInfoParser     : Kafka startTimeMs: 1774154515714
+2026-03-22T04:41:55.730Z  INFO 1 --- [order-service] [vice-producer-1] org.apache.kafka.clients.Metadata        : [Producer clientId=order-service-producer-1] Cluster ID: ziiEmpUbQ_atiNi743ylZA

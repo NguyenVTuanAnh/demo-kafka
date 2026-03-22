@@ -12,12 +12,20 @@ import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 @Service
 @RequiredArgsConstructor
 public class OrderEventListener {
 
 	private static final Logger log = LoggerFactory.getLogger(OrderEventListener.class);
 	private final PaymentTransactionRepository paymentTransactionRepository;
+
+	/** Injected from TestConfig — controls TC7 backpressure simulation delay. */
+	private final AtomicLong consumerDelayMs;
+
+	/** Injected from TestConfig — in-memory counter for TC9 stats. */
+	private final AtomicLong processedCount;
 
 	@Value("${spring.application.name}")
 	private String serviceName;
@@ -31,6 +39,16 @@ public class OrderEventListener {
 			return;
 		}
 
+		// TC7 Backpressure: simulate slow consumer via configurable sleep.
+		long delay = consumerDelayMs.get();
+		if (delay > 0) {
+			try {
+				Thread.sleep(delay);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}
+
 		PaymentTransactionEntity transaction = PaymentTransactionEntity.builder()
 			.orderId(event.getOrderId())
 			.amount(event.getPrice())
@@ -39,11 +57,14 @@ public class OrderEventListener {
 			.build();
 		paymentTransactionRepository.save(transaction);
 
-		log.info("Service {} đã nhận order: {} trên Partition: {} tại Thread: {}",
+		processedCount.incrementAndGet();
+
+		log.info("Service {} đã nhận order: {} trên Partition: {} tại Thread: {} [delay={}ms]",
 			serviceName,
 			event.getOrderId(),
 			record.partition(),
-			Thread.currentThread().getName()
+			Thread.currentThread().getName(),
+			delay
 		);
 	}
 }

@@ -1,6 +1,28 @@
 version: "3.8"
 
+# =============================================================
+# KAFKA TEST PLAN INFRASTRUCTURE
+# TC1  - Throughput:        order-service /api/test/flood
+# TC2  - Horizontal Scaling: scale payment-service replicas
+# TC3  - Fault Tolerance:   3-broker cluster, docker kill kafka2/kafka3
+# TC4  - Event Replay:      kafka-consumer-groups reset-offsets
+# TC5  - P99 Latency:       kafka-producer-perf-test inside kafka1 container
+# TC6  - Fan-out:           fraud-detection-service (separate group)
+# TC7  - Backpressure:      POST /api/test/delay on payment-service
+# TC8  - Exactly-once:      idempotent producer in payment-service
+# TC9  - Multi Consumer Group: analytics-service (500ms default delay)
+#
+# Useful ports:
+#   8001 order-service         8002 inventory-service
+#   8003 notification-service  8004 payment-service
+#   8005 fraud-detection       8006 analytics-service
+#   8888 kafka-ui              9092/9093/9094 kafka brokers
+#   9308 kafka-exporter        9090 prometheus   3000 grafana
+# =============================================================
+
 services:
+
+  # ─── Database ─────────────────────────────────────────────
   mysql:
     image: mysql:8.0
     container_name: mysql
@@ -14,54 +36,24 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
     command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "demo", "-p123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  order-service:
-    build:
-      context: ./order-service
-      dockerfile: Dockerfile.yml
-    ports:
-      - "8001:8080"
-    depends_on:
-      - mysql
-      - kafka
-
-  inventory-service:
-    build:
-      context: ./inventory-service
-      dockerfile: Dockerfile.yml
-    ports:
-      - "8002:8080"
-    depends_on:
-      - mysql
-      - kafka
-
-  notification-service:
-    build:
-      context: ./notification-service
-      dockerfile: Dockerfile.yml
-    ports:
-      - "8003:8080"
-    depends_on:
-      - mysql
-      - kafka
-
-  payment-service:
-    build:
-      context: ./payment-service
-      dockerfile: Dockerfile.yml
-    ports:
-      - "8004:8080"
-    depends_on:
-      - mysql
-      - kafka
-
+  # ─── Zookeeper ────────────────────────────────────────────
   zookeeper:
     image: confluentinc/cp-zookeeper:7.4.0
+    container_name: zookeeper
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
 
-  kafka:
+  # ─── Kafka 3-broker cluster (TC3 Fault Tolerance) ─────────
+  kafka1:
     image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka1
     depends_on:
       - zookeeper
     ports:
@@ -69,18 +61,212 @@ services:
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka1:29092,PLAINTEXT_HOST://localhost:9092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
 
+  kafka2:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka2
+    depends_on:
+      - zookeeper
+    ports:
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 2
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka2:29092,PLAINTEXT_HOST://localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+
+  kafka3:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka3
+    depends_on:
+      - zookeeper
+    ports:
+      - "9094:9094"
+    environment:
+      KAFKA_BROKER_ID: 3
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka3:29092,PLAINTEXT_HOST://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+
+  # ─── Kafka UI ─────────────────────────────────────────────
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
     ports:
       - "8888:8080"
     environment:
-      KAFKA_CLUSTERS_0_NAME: local
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_NAME: local-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
+
+  # ─── Kafka Exporter (consumer lag metrics for Prometheus) ──
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:latest
+    container_name: kafka-exporter
+    command:
+      - --kafka.server=kafka1:29092
+      - --kafka.server=kafka2:29092
+      - --kafka.server=kafka3:29092
+    ports:
+      - "9308:9308"
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
+    restart: unless-stopped
+
+  # ─── Prometheus ───────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    depends_on:
+      - kafka-exporter
+
+  # ─── Grafana ──────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+
+  # ─── Application Services ─────────────────────────────────
+  # NOTE: All services use bootstrap-servers=kafka1:29092,kafka2:29092,kafka3:29092
+  # to connect to the full 3-broker cluster.
+
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile.yml
+    container_name: order-service
+    ports:
+      - "8001:8080"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+    depends_on:
+      - mysql
+      - kafka1
+      - kafka2
+      - kafka3
+    restart: unless-stopped
+
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile.yml
+    container_name: inventory-service
+    ports:
+      - "8002:8080"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+    depends_on:
+      - mysql
+      - kafka1
+      - kafka2
+      - kafka3
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile.yml
+    container_name: notification-service
+    ports:
+      - "8003:8080"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+    depends_on:
+      - mysql
+      - kafka1
+      - kafka2
+      - kafka3
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile.yml
+    container_name: payment-service
+    ports:
+      - "8004:8080"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+    depends_on:
+      - mysql
+      - kafka1
+      - kafka2
+      - kafka3
+    restart: unless-stopped
+
+  # TC6 Fan-out: subscribes order-events with its own consumer group
+  fraud-detection-service:
+    build:
+      context: ./fraud-detection-service
+      dockerfile: Dockerfile.yml
+    container_name: fraud-detection-service
+    ports:
+      - "8005:8080"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
+    restart: unless-stopped
+
+  # TC9 Slow Consumer: 500ms default delay per message
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile.yml
+    container_name: analytics-service
+    ports:
+      - "8006:8080"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+      CONSUMER_DELAY_MS: 500
+    depends_on:
+      - kafka1
+      - kafka2
+      - kafka3
+    restart: unless-stopped
+
 volumes:
   mysql-data:
-
+  prometheus-data:
+  grafana-data:
