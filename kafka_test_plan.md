@@ -37,10 +37,10 @@
 
 ---
 
-## TEST CASE TC-1: Throughput — Số message/giây
-> *Chứng minh Kafka xử lý 10x so với RabbitMQ/ActiveMQ*
+## TEST CASE TC-1: Throughput — Sức chịu tải ở cửa ngõ (Ingestion Rate)
+> *Chứng minh năng lực hứng chịu lượng tải khổng lồ (Flood) của kiến trúc Async Kafka so với REST/RPC đồng bộ.*
 
-**Mục tiêu:** 100.000 orders/phút (≈1.667 msg/s). So sánh trực tiếp Kafka vs RabbitMQ vs ActiveMQ cùng workload.
+**Mục tiêu:** Bắn hàng chục ngàn orders/phút. So sánh khả năng chịu tải (Throughput) của API cửa ngõ khi ủy quyền lưu trữ cho Kafka (Non-blocking) so với khi dùng REST/RPC gọi chéo tuần tự (Blocking).
 
 **Setup:** 12 partitions · 12 Producer instances · 12 Consumer instances per group
 
@@ -79,14 +79,13 @@ k6 run --vus 50 --duration 60s producer_script.js
 
 ### Kết quả mong đợi
 
-| Hệ thống | Throughput | Ghi chú |
+| Mô hình Hệ thống | Throughput Tối Đa | Nguyên nhân gây Nút thắt cổ chai (Bottleneck) |
 |---|---|---|
-| Kafka ✅ | >500.000 msg/s (Kafka native) | Sequential I/O + batching |
-| Kafka (REST API) | ~50.000 req/s | Bị giới hạn bởi HTTP overhead |
-| RabbitMQ | ~20.000–50.000 msg/s | AMQP broker-centric |
-| ActiveMQ | ~10.000–30.000 msg/s | JMS classic |
+| Máy chủ Kafka (Native) | > 500.000 msg/s | Không mở Port dư thừa, ghi tuần tự lên đĩa cực nhanh kèm nén (Batching). |
+| Gọi API dùng Kafka đệm ✅ | ~ 50.000 req/s | Do nghẽn mào đầu HTTP (HTTP Overhead) mở/đóng kết nối, nhưng Thread rảnh tay lập tức. |
+| REST/RPC gọi chéo (Sync) | ~ 2.000 - 5.000 req/s | Cạn kiệt Thread Pool (Pool Exhaustion), dính Timeout 503 do phải đứng chờ các service dưới làm xong. |
 
-**Kafka advantage:** Distributed log + sequential disk I/O + batch compression → throughput tuyến tính theo số partition
+**Kafka advantage:** Luồng (Thread) trên Order Service không bị "chôn chân" đứng chờ các Down-stream service xử lý. API hứng giao dịch đẩy cấp tốc hết vào bộ nhớ đệm Kafka rồi trả kết quả cho User ngay. Giải quyết triệt để nguy cơ sập cổng API lúc Flash Sale.
 
 ---
 

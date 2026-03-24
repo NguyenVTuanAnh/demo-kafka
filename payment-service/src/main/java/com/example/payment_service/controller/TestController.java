@@ -59,4 +59,14 @@ public class TestController {
             "currentDelayMs", consumerDelayMs.get()
         );
     }
+
+    @PostMapping("/sync-receive")
+    public Map<String, Object> syncReceive() throws InterruptedException {
+        processedCount.incrementAndGet();
+        long delay = consumerDelayMs.get();
+        if (delay > 0) {
+            Thread.sleep(delay);
+        }
+        return Map.of("status", "ok");
+    }
 }

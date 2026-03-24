@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestTemplate;
 
 import java.util.Map;
 import java.util.UUID;
@@ -98,6 +99,43 @@ public class FloodTestController {
 	public Map<String, Object> resetStatus() {
 		long prev = totalProduced.getAndSet(0);
 		return Map.of("reset", true, "previousTotal", prev);
+	}
+
+	private final RestTemplate restTemplate = new RestTemplate();
+
+	@GetMapping("/sync-flood")
+	public Map<String, Object> syncFlood(
+			@RequestParam(defaultValue = "1000") int count) {
+
+		long startNanos = System.nanoTime();
+
+		String[] endpoints = {
+			"http://payment-service:8080/api/test/sync-receive",
+			"http://inventory-service:8080/api/test/sync-receive",
+			"http://notification-service:8080/api/test/sync-receive",
+			"http://fraud-detection-service:8080/api/test/sync-receive",
+			"http://analytics-service:8080/api/test/sync-receive"
+		};
+
+		for (int i = 0; i < count; i++) {
+			totalProduced.incrementAndGet();
+			for (String url : endpoints) {
+				try {
+					restTemplate.postForObject(url, null, Map.class);
+				} catch (Exception e) {
+					// Ignore errors to keep test running
+				}
+			}
+		}
+
+		long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
+
+		return Map.of(
+			"message", "Sync Flood complete",
+			"sentInThisCall", count,
+			"elapsedMs", elapsedMs,
+			"throughputMsgPerSec", count * 1000L / Math.max(elapsedMs, 1)
+		);
 	}
 }
 
