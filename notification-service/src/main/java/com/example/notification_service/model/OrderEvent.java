@@ -14,6 +14,7 @@ public class OrderEvent {
 	private String skuCode;
 	private int quantity;
 	private double price;
+	private String action;
 	private Long timestamp;
 }
 

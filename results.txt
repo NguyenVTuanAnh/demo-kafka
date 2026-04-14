@@ -1,9 +1,0 @@
-﻿=== TC6 FAN-OUT (VERIFY ALL RECEIVE MSGS) ===
-Inventory 17656, Notification: 15940, Payment: 16679, Fraud: 21000
-=== TC7 BACKPRESSURE ===
-Injecting 500ms delay in payment...
-Producer sent 5000 in 56ms
-Payment processed: 16721 (Lagging behind producer's 5000!)
-=== TC9 MULTI-GROUP ===
-Sent 1000 messages in 7ms
-Stats after 5s -> Payment: 17141, Notification: 16152, Analytics: 3006

@@ -185,21 +185,6 @@ services:
       - kafka3
     restart: unless-stopped
 
-  inventory-service:
-    build:
-      context: ./inventory-service
-      dockerfile: Dockerfile.yml
-    container_name: inventory-service
-    ports:
-      - "8002:8080"
-    environment:
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
-    depends_on:
-      - mysql
-      - kafka1
-      - kafka2
-      - kafka3
-    restart: unless-stopped
 
   notification-service:
     build:
@@ -210,6 +195,10 @@ services:
       - "8003:8080"
     environment:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_FROM: ${MAIL_FROM}
+      MAIL_TO: ${MAIL_TO}
+      MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD}
     depends_on:
       - mysql
       - kafka1
@@ -228,39 +217,6 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
     depends_on:
       - mysql
-      - kafka1
-      - kafka2
-      - kafka3
-    restart: unless-stopped
-
-  # TC6 Fan-out: subscribes order-events with its own consumer group
-  fraud-detection-service:
-    build:
-      context: ./fraud-detection-service
-      dockerfile: Dockerfile.yml
-    container_name: fraud-detection-service
-    ports:
-      - "8005:8080"
-    environment:
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
-    depends_on:
-      - kafka1
-      - kafka2
-      - kafka3
-    restart: unless-stopped
-
-  # TC9 Slow Consumer: 500ms default delay per message
-  analytics-service:
-    build:
-      context: ./analytics-service
-      dockerfile: Dockerfile.yml
-    container_name: analytics-service
-    ports:
-      - "8006:8080"
-    environment:
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29092,kafka3:29092
-      CONSUMER_DELAY_MS: 500
-    depends_on:
       - kafka1
       - kafka2
       - kafka3

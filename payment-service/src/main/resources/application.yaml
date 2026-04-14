@@ -25,13 +25,14 @@ spring:
         spring.json.use.type.headers: false
         spring.json.value.default.type: com.example.payment_service.model.OrderEvent
 
-    # TC8 Exactly-once: idempotent producer prevents duplicates on broker crash
+    # Keep producer compatible with payment-events topic RF=1 in local Docker.
     producer:
-      acks: all
-      retries: 2147483647
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      retries: 3
       properties:
-        enable.idempotence: true
-        max.in.flight.requests.per.connection: 5
+        spring.json.add.type.headers: false
 
     listener:
       concurrency: 3
@@ -43,4 +44,13 @@ server:
 app:
   kafka:
     order-topic: order-events
+    payment-topic: payment-events
+  payment:
+    success-rate: 80
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
 

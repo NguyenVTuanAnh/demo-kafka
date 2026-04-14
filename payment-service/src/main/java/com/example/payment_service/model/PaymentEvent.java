@@ -1,4 +1,4 @@
-package com.example.analytics_service.model;
+package com.example.payment_service.model;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -9,10 +9,10 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class OrderEvent {
+public class PaymentEvent {
 	private String orderId;
-	private String skuCode;
-	private int quantity;
-	private double price;
+	private Double amount;
+	private String status;
+	private String reason;
 	private Long timestamp;
 }

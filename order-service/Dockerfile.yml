@@ -14,26 +14,20 @@
 # ENTRYPOINT ["java", "-jar", "/run/order-service.jar"]
 
 
-# Stage 1: Giải nén dependencies để tận dụng Docker Layer Cache
+## build stage ##
 FROM maven:3.9.6-eclipse-temurin-17 AS build
 WORKDIR /app
 
-# CHỐT CHẶN 1: Chỉ copy file pom.xml trước để download thư viện
-# Nếu pom.xml không đổi, Docker sẽ dùng lại layer này (không download lại)
 COPY pom.xml .
 RUN mvn dependency:go-offline -B
-
-# CHỐT CHẶN 2: Copy source code và build
 COPY src ./src
 RUN mvn clean package -DskipTests
 
-# Stage 2: Runtime stage - Sử dụng JRE cho nhẹ
+## runtime stage ##
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
 
-# Copy file jar từ stage build
-# Lưu ý: Dùng dấu * để không phải fix cứng version snapshot
 COPY --from=build /app/target/*.jar app.jar
 
 EXPOSE 8080
